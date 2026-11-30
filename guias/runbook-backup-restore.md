@@ -23,43 +23,52 @@ Leia o runbook inteiro uma vez com calma antes de precisar dele de verdade.
 
 ## O que o backup contém
 
-Cada backup é um único arquivo `.tar.gz` com nome no formato
-`taina-backup-AAAAMMDDTHHMMSSZ.tar.gz` (data e hora em UTC). Dentro dele há:
+Cada backup é um arquivo `.tar.gz` com nome no formato
+`taina-backup-AAAAMMDDTHHMMSSZ.tar.gz` (data e hora em UTC). O arquivo contém
+somente:
 
-- `db.dump`: um snapshot do banco SQLite (gerado pelo `VACUUM INTO`), um
-  arquivo de banco completo com todo o banco da comunidade (contas, pastas,
-  metadados dos arquivos, permissões).
-- `storage/`: a árvore inteira de arquivos do Ybira (os arquivos e fotos de
-  verdade que as pessoas enviaram).
+- `db.dump`: um snapshot do banco SQLite, com as contas, pastas, metadados dos
+  arquivos e permissões.
+- `storage/`: os arquivos e fotos enviados pela comunidade. Arquivos de envio
+  ainda em processamento não entram no backup.
 
-Restaurar esse par (banco + storage) recoloca a comunidade exatamente no estado
-em que estava quando o backup foi feito.
+O arquivo não inclui o `secret_key_base`. Em uma caixa nova, o Tainá gera um
+novo segredo ao iniciar. Os moradores entram novamente com seus nomes de
+usuário e senhas existentes.
+
+O `.tar.gz` local não é criptografado e tem o mesmo limite de confiança da
+própria caixa. Guarde-o com o mesmo cuidado que os dados da comunidade. O
+backup criptografado fora da caixa está planejado para a versão 1.1.0.
 
 ## Como os backups são feitos
 
-O backup já vem implementado no Tainá (subsistema Nhaman). Você não precisa
-escrever nada, só ligar e apontar para um destino seguro.
+O Tainá permite fazer um backup pela interface ou pelo comando de operação.
 
-- **Sob demanda:** a CLI gera um na hora.
+- **Pela interface:** use o botão de backup no Painel, em Saúde da comunidade.
+- **Pelo terminal:** no diretório `deploy/compose` da instalação, execute:
 
   ```sh
-  taina backup --out /mnt/backup
+  ./taina backup
   ```
 
-  Sem `--out`, o destino é o `BACKUP_DIR` do Tainá (por padrão `/app/backups`,
-  que no host é o volume `taina_backups` ou o caminho do seu `TAINA_BACKUP_DIR`).
-- **Agendado:** um job do Oban roda todo dia às 04:00 UTC e chama
-  `Taina.Nhaman.Backup.run/1`. Ele só funciona se o backup estiver habilitado.
-- **Habilitar:** no `taina.conf`, defina `TAINA_BACKUP_ENABLED=true` e rode
-  `taina update`. O destino do arquivo é o `TAINA_BACKUP_DIR`; aponte-o para um
-  disco USB ou um caminho sincronizado por rclone (o
-  [Passo 8 do guia de instalação](instalacao.md#passo-8-ligar-o-backup) mostra
-  o passo a passo, incluindo o `chown` que o disco precisa).
+O comando grava o arquivo em `/app/backups` dentro do container. No host, essa
+pasta vem do diretório definido por `TAINA_BACKUP_HOST_DIR` no arquivo `.env`
+do Compose. O padrão é `./backups`, relativo ao diretório do Compose. Por
+exemplo, use `TAINA_BACKUP_HOST_DIR=/mnt/backup` para apontar para um disco
+montado nesse caminho. O diretório escolhido precisa existir. O [Passo 8 do
+guia de instalação](instalacao.md#passo-8-ligar-o-backup) mostra como preparar
+o destino de backup.
 
-Boa prática: não confie só no disco da própria caixa. Um backup que mora no
-mesmo aparelho que ele protege some junto se o aparelho for roubado, queimar ou
-o disco falhar. Mantenha cópias fora da caixa (disco USB que você guarda em
-outro lugar, ou sincronização para um destino remoto).
+No Docker rootful, o wrapper prepara a pasta quando necessário: o dono passa a
+ser UID `65534` e o GID do grupo do operador no host, no formato
+`65534:<gid>`, e as permissões são ajustadas para `2770`. O bit setgid mantém
+o grupo nos arquivos criados. No Docker rootless, o serviço precisa usar
+`user: "0"` no Compose e a pasta do host deve ser gravável pelo operador; o
+wrapper verifica esse acesso.
+
+O backup local é uma cópia em texto claro e não substitui uma cópia em outro
+disco. Se a caixa ou o disco falhar, um backup guardado apenas nesse mesmo
+disco pode ser perdido junto.
 
 ## Aviso: restauração é destrutiva
 
@@ -77,50 +86,45 @@ aquele ponto, descartando o resto".
 O cenário típico: o disco falhou, a caixa foi trocada, ou uma operação deu
 errado e você precisa voltar para o último backup bom.
 
-1. **Localize o arquivo de backup.** Encontre o `taina-backup-*.tar.gz` mais
-   recente que você confia (no disco USB, no destino remoto, ou no
-   `TAINA_BACKUP_DIR`). Anote o caminho completo dele. Se você não sabe onde os
-   backups ficam, esse é um detalhe que quem configurou o backup deveria ter
-   anotado (o disco USB, o caminho de rede ou o serviço de sincronização
-   remota): procure essa pessoa antes de seguir, em vez de adivinhar.
+Antes de começar, coloque o arquivo escolhido no diretório do host que está
+configurado em `TAINA_BACKUP_HOST_DIR`. O Compose monta esse diretório em
+`/app/backups`. Se a variável não foi definida, o padrão no host é
+`./backups`, relativo ao diretório `deploy/compose`. O comando de restauração
+recebe apenas o nome do arquivo, não um caminho completo.
 
-2. **Restaure.** Um comando só:
+Faça a restauração fria nesta ordem, a partir do diretório `deploy/compose`:
 
-   ```sh
-   taina restore /mnt/backup/taina-backup-AAAAMMDDTHHMMSSZ.tar.gz
-   ```
-
-   O `restore` para o Tainá, roda a restauração num container avulso sobre os
-   mesmos dados (o arquivo do banco é substituído, então nada pode estar aberto)
-   e sobe o Tainá de novo. Ele imprime o que fez a cada passo.
-
-   O arquivo precisa estar num caminho que a caixa enxerga. Se ele está fora
-   (num pendrive que você acabou de plugar, por exemplo), copie-o para o
-   `TAINA_BACKUP_DIR` antes.
-
-   Por que o app para: o banco é um arquivo, e o Tainá o mantém aberto
-   enquanto está de pé. Trocar o arquivo embaixo de um app no ar perderia
-   escrita e corromperia o banco. A CLI cuida disso: para, restaura e sobe.
-
-3. **Confirme a saúde.** A CLI já confere, mas se quiser ver a olho:
+1. **Pare o serviço:**
 
    ```sh
-   taina status
-   taina health
+   docker compose stop taina
    ```
 
-   `taina health` deve responder `saudavel`. Entre na interface para conferir
-   que contas, arquivos e fotos voltaram.
-
-4. **Gere um backup novo** do estado restaurado, para não ficar sem cópia:
+2. **Restaure o arquivo pelo wrapper:**
 
    ```sh
-   taina backup --out /mnt/backup
+   ./taina restore ARCHIVE_NAME
    ```
 
-   As migrações de banco rodam sozinhas no boot do release, então um backup um
-   pouco mais antigo que o esquema atual é migrado para a frente
-   automaticamente.
+   Substitua o exemplo pelo nome do arquivo copiado para a pasta de backup.
+   O wrapper executa a restauração em um container avulso e verifica que o
+   serviço está parado. Ele não inicia nem para o serviço por conta própria.
+
+3. **Inicie o serviço e aguarde a verificação de saúde do Compose:**
+
+   ```sh
+   docker compose up --detach --wait
+   ```
+
+Depois que o serviço estiver pronto, entre pela interface e confira se as
+contas, arquivos e fotos esperados estão presentes. Em uma caixa nova, o
+primeiro início gera um novo `secret_key_base`; cada morador entra novamente
+com o mesmo nome de usuário e a mesma senha que usava antes.
+
+Se a restauração ocorreu em uma caixa que já estava em uso, os dados atuais
+foram substituídos pelos dados do arquivo. Faça um novo backup depois de
+confirmar que a comunidade voltou ao estado esperado, usando `./taina backup`
+ou o botão de backup no Painel, em Saúde da comunidade.
 
 ## Verificação automática
 
@@ -151,8 +155,7 @@ a fazer).
 
 - [ ] A pessoa consegue localizar o arquivo de backup mais recente sozinha.
 - [ ] A pessoa entende o aviso de que a restauração é destrutiva.
-- [ ] A pessoa executa `taina restore <arquivo>` e vê o Tainá voltar.
-- [ ] A pessoa confirma `taina health` ok.
+- [ ] A pessoa segue os três comandos de restauração fria e vê o Tainá voltar.
 - [ ] A pessoa confere, na interface, que contas, arquivos e fotos voltaram.
 - [ ] O ensaio terminou sem nenhuma intervenção técnica de fora do guia.
 

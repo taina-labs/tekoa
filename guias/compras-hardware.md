@@ -53,9 +53,8 @@ links antes de comprar.
 | Item                 | Especificação            | Preço (R$)   | Onde Comprar                                                                                                                       |
 | -------------------- | ------------------------ | ------------ | ---------------------------------------------------------------------------------------------------------------------------------- |
 | **Beelink Mini S12** | N100, 8GB RAM, 256GB SSD | R$ 1.450     | [AliExpress](https://pt.aliexpress.com/item/1005005565018357.html) / [Shopee](https://shopee.com.br/product/893654040/22666790416) |
-| **RAM Extra 8GB**    | DDR4 3200MHz SODIMM      | R$ 140       | [Kabum](https://www.kabum.com.br/produto/172365)                                                                                   |
 | **SSD Extra 1TB**    | M.2 2280 NVMe            | R$ 340       | [Pichau](https://www.pichau.com.br/ssd-1tb-nvme)                                                                                   |
-| **TOTAL**            |                          | **R$ 1.930** |                                                                                                                                    |
+| **TOTAL**            |                          | **R$ 1.790** |                                                                                                                                    |
 
 **Alternativas N100:**
 
@@ -68,6 +67,12 @@ links antes de comprar.
 ## Fase 2: Setup Intermediário
 
 **Suporta:** 20-30 usuários | **Custo Total:** R$ 3.500 - R$ 5.000
+
+Para uma caixa pequena de família ou comunidade, 2 GB de RAM é o mínimo
+realista. Para uma biblioteca de fotos maior, 4-8 GB é mais confortável. Na
+opção NAS + Mini PC, o Tainá roda no Mini PC: os 2 GB do Synology DS224+ são
+memória do NAS e não se somam à memória do computador. Um Mini PC N100 com 8 GB
+atende ao perfil mais exigente descrito aqui.
 
 ### Opção A: NAS + Mini PC
 
@@ -85,7 +90,7 @@ links antes de comprar.
 | -------------------- | ------------------ | ------------ | ------------------------------------------------------------------ |
 | **Jonsbo N2 Case**   | ITX, 5x 3.5" bays  | R$ 650       | [AliExpress](https://pt.aliexpress.com/item/1005004632006557.html) |
 | **ASRock J5040-ITX** | Quad-core, 4x SATA | R$ 890       | [Kabum](https://www.kabum.com.br/produto/114834)                   |
-| **16GB RAM**         | 2x8GB DDR4 SODIMM  | R$ 280       | [Pichau](https://www.pichau.com.br/memoria-ram-16gb)               |
+| **8GB RAM**          | 2x4GB DDR4 SODIMM  | R$ 280       |                                                                  |
 | **PSU PicoPSU 150W** | + Adaptador 12V    | R$ 220       | [MercadoLivre](https://produto.mercadolivre.com.br/MLB-3458277021) |
 | **4x HDD 4TB**       | WD Red Plus        | R$ 2.200     | [Kabum](https://www.kabum.com.br/produto/173163)                   |
 | **SSD Boot 240GB**   | Kingston A400      | R$ 140       | [Amazon](https://www.amazon.com.br/dp/B01N6JQS8C)                  |
@@ -111,14 +116,6 @@ links antes de comprar.
 | **HBA Card**                  | LSI 9211-8i             | R$ 450        | [MercadoLivre](https://produto.mercadolivre.com.br/MLB-3227480256)                                           |
 | **UPS 1500VA**                | APC Back-UPS            | R$ 1.250      | [Kabum](https://www.kabum.com.br/produto/86206)                                                              |
 | **TOTAL**                     |                         | **R$ 15.380** |                                                                                                              |
-
-### Adição de GPU para IA (Opcional)
-
-| Item                 | Especificação             | Preço (R$) | Onde Comprar                                                   |
-| -------------------- | ------------------------- | ---------- | -------------------------------------------------------------- |
-| **RTX 4070**         | 12GB VRAM para LLM local  | R$ 3.800   | [Kabum](https://www.kabum.com.br/produto/464052)               |
-| **RTX 4060 Ti 16GB** | Alternativa com mais VRAM | R$ 3.200   | [Pichau](https://www.pichau.com.br/placa-de-video-rtx-4060-ti) |
-| **Tesla P40 24GB**   | Usada, ótima para IA      | R$ 2.500   | [MercadoLivre](https://lista.mercadolivre.com.br/tesla-p40)    |
 
 ---
 
@@ -182,31 +179,31 @@ disco do sistema, que é exatamente o que a gente quer evitar.
    echo "UUID=$(lsblk -no UUID /dev/sda1) /mnt/taina ext4 defaults,nofail 0 2" | sudo tee -a /etc/fstab
    ```
 
-2. **Dê o disco ao usuário do container.** O Tainá roda como `nobody`
-   (uid 65534), e é ele quem precisa poder escrever:
+2. **Prepare a pasta de backup no disco.** O Tainá roda como `nobody`
+   (uid 65534), e precisa poder gravar no diretório de backup:
 
    ```sh
-   sudo chown 65534:65534 /mnt/taina
+   sudo mkdir -p /mnt/taina/backup
+   sudo chown 65534:$(id -g) /mnt/taina/backup
+   sudo chmod 2770 /mnt/taina/backup
    ```
 
-3. **Aponte o Tainá para o disco.** No `taina.conf` da pasta do Oka, coloque os dois
-   caminhos (os arquivos de upload e os backups podem ser pastas irmãs no
-   mesmo disco):
+3. **Aponte o backup para o disco.** Na pasta do Compose, crie ou edite o
+   arquivo `.env` com:
 
    ```
-   TAINA_STORAGE_DIR=/mnt/taina/storage
-   TAINA_BACKUP_DIR=/mnt/taina/backup
+   TAINA_BACKUP_HOST_DIR=/mnt/taina/backup
    ```
 
 4. **Suba com o disco novo:**
 
    ```sh
-   taina update
+   docker compose up --detach --wait
    ```
 
-O [Passo 8 do guia de instalação](instalacao.md#passo-8-ligar-o-backup)
-detalha a parte do backup, e a tela "Saúde da comunidade" mostra quanto do
-espaço está em uso.
+A seção [Guardar backups em um disco USB ou NAS](instalacao.md#guardar-backups-em-um-disco-usb-ou-nas)
+do guia de instalação detalha a configuração de backup, e a tela "Saúde da
+comunidade" mostra quanto do espaço está em uso.
 
 ---
 

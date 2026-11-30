@@ -19,7 +19,7 @@ três antes de agir: cada uma serve para uma pessoa em uma situação diferente.
 |---|---|---|
 | Qualquer morador | Ainda entra (ou lembra da senha atual) | Conta, "Trocar minha senha" |
 | Qualquer morador | Não entra | Conta de quem cuida, "Gerar link de redefinição" em Moradores |
-| O zelador (ou quem cuida) | Não entra e ninguém com acesso à interface pode gerar o link | A tarefa `mix taina.senha` no shell (este guia, camada 3) |
+| O zelador (ou quem cuida) | Não entra e ninguém com acesso à interface pode gerar o link | `./taina account reset-password USERNAME` |
 
 Regra de ouro: as duas primeiras camadas bastam para 99% dos casos e não
 exigem shell. A terceira existe porque uma comunidade pequena pode ter um
@@ -40,66 +40,54 @@ senha de qualquer serviço.
 
 Quem cuida da comunidade (zelador) gera um link de redefinição em
 **Moradores**, no menu da pessoa (ícone de link, ao lado do nome). O link vale
-1 hora e só pode ser usado uma vez. Entregue pelo mesmo canal do convite
-(WhatsApp, carta, o que a comunidade já usa).
+1 hora e só pode ser usado uma vez. Antes de gerar ou entregar o link,
+confirme a identidade do morador pessoalmente ou por um canal confiável já
+combinado com ele. Explique o que será feito e informe o morador pelo mesmo
+canal usado para entregar o link.
 
 Detalhe importante: o link não aparece para a própria linha do zelador, porque
 quem está dentro troca a senha na camada 1. O link é para quem está fora.
 
 ## Camada 3: quem esqueceu foi o zelador
 
-Cenário: a única pessoa que cuida da caixa esqueceu a senha. Não há ninguém
-logado para gerar o link da camada 2. O operador (quem tem acesso à máquina:
-o zelador de antes, um parente, quem quer que instale a caixa) define uma
-senha nova no shell, com a tarefa `taina.senha`.
+Se a única pessoa com acesso à interface esqueceu a senha, quem tem acesso à
+máquina pode definir uma nova senha pelo comando de operação. Confirme a
+identidade do zelador pessoalmente ou por um canal confiável antes de fazer a
+alteração. Avise o morador e combine como receberá a nova senha.
 
 ### O que você precisa
 
-- Uma máquina com o código-fonte do Tainá (a mesma versão da caixa ou mais
-  nova), Elixir e Erlang instalados. Como a verificação de backup do runbook
-  de restauração, esta tarefa é do Mix: ela não roda dentro do container do
-  release, que não traz o Mix.
-- Acesso ao arquivo do banco da caixa (o SQLite). Na instalação padrão ele
-  vive em `/app/data/taina.db` no volume da caixa.
+- Acesso ao diretório `deploy/compose` da instalação, ao Docker e ao serviço
+  Compose do Tainá. Não é necessário ter o código-fonte, Elixir ou Mix.
+- O nome de usuário da conta. O comando também aceita o handle completo, se
+  essa for a identificação usada pela pessoa.
 
 ### O procedimento
 
-1. **Prepare a máquina.** No diretório do código-fonte:
+1. **Entre no diretório de deploy.** Use a pasta `deploy/compose` copiada para
+   a caixa.
+
+2. **Rode o comando:**
 
    ```sh
-   mix deps.get
+   ./taina account reset-password maria
    ```
 
-2. **Rode a tarefa apontando para o banco da caixa.** O usuário aceita só o
-   nome (`maria`) ou o handle inteiro (`maria@tekoa.example.org`):
+   Troque `maria` pelo nome de usuário da conta. O comando usa o wrapper
+   `./taina`, que inicia um container avulso com
+   `docker compose run --rm --no-deps` e executa `/app/bin/cli`. Quando há um
+   terminal interativo, o wrapper conecta a entrada e a saída para que o Tainá
+   peça a senha nova duas vezes, sem exibi-la. Escolha uma senha com pelo menos
+   8 caracteres. Não coloque a senha no comando.
 
-   ```sh
-   DATABASE_PATH=/caminho/da/taina.db mix taina.senha maria
-   ```
+3. **Avise o morador.** Combine a entrega da senha por um canal confiável.
+   Depois do primeiro acesso, a pessoa deve trocar a senha em **Conta > Trocar
+   minha senha**, para que só ela conheça a senha da conta.
 
-   A senha nova é pedida duas vezes, com a entrada escondida. Para rodar
-   scriptado, passe tudo de uma vez:
+### Transparência e cuidado comunitário
 
-   ```sh
-   DATABASE_PATH=/caminho/da/taina.db mix taina.senha maria --password nova-senha-123
-   ```
-
-   A caixa pode estar ligada durante a tarefa: a escrita é pequena e o banco
-   serializa sozinho.
-
-3. **Confirme.** A tarefa responde "Senha de Maria definida." Entre na
-   interface com o usuário e a senha nova. Se a conta estava desativada, a
-   tarefa avisa: reative em Moradores antes de tentar entrar.
-
-4. **Troque a senha de novo, como a pessoa.** A senha que o operador digitou
-   no shell passou pela sua mão. Entre como o usuário (ou mande a pessoa
-   entrar) e troque em Conta, camada 1, para uma senha que só ela saiba.
-
-### O que a tarefa faz e o que não faz
-
-- Faz: define a senha nova e queima qualquer link de redefinição pendente
-  (ninguém mais entra com ele).
-- Não faz: reativar conta desativada, mudar papel, apagar nada.
-- Não entra no mural: o mural registra atos de pessoas dentro da caixa, e
-  este ato aconteceu no shell. Se a sua comunidade anota esses eventos num
-  caderno, anote também este, com data e quem executou.
+O comando altera a senha fora da interface e a operação não aparece
+automaticamente no Mural. Informe o morador sobre a alteração e registre a
+ação no meio de transparência que a comunidade usa, com a data, quem executou
+e para qual conta. Se a comunidade mantém esse registro em um caderno, anote
+nele. O comando também revoga as outras sessões da conta.
